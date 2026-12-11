@@ -1,0 +1,13 @@
+# Godot
+.godot/
+*.import
+# Large download cache — do not commit the raw catalog mirror zips.
+# _catalog/ stays local as reference (12 MB); _downloads/ is the raw zip cache (53 MB).
+_downloads/
+_catalog/
+# OS
+.DS_Store
+Thumbs.db
+# Build output
+../starlight-parcel-ship-web/
+../starlight-parcel-ship-linux/
