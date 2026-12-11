@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build web export
-        uses: firebelley/godot-export@v6
+        uses: firebelley/godot-export@v6.0.0
         with:
           godot_version: 4.8.0
           preset: Web
