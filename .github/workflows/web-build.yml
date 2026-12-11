@@ -1,0 +1,33 @@
+name: Build web version
+
+# main에 push될 때마다 Godot 4.8로 웹(HTML5) 빌드를 만들어 Pages용 아티팩트로 올린다.
+# GitHub Pages에 배포하려면: repo Settings > Pages > Source를 "GitHub Actions"로 바꾸면
+# 아래 deploy job이 docs... 대신 별도 Pages 배포를 수행한다. (기본은 artifact만)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build web export
+        uses: firebelley/godot-export@v6
+        with:
+          godot_version: 4.8.0
+          preset: Web
+          use_preset_export_path: true
+          cache: true
+      - name: Upload web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: starlight-parcel-ship-web
+          path: ../starlight-parcel-ship-web
+          if-no-files-found: error
