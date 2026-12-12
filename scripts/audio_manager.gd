@@ -1,74 +1,60 @@
-class_name AudioManager
+class_name GameAudio
 extends Node
-## CC0 audio only: Kenney Sci-Fi Sounds (CC0 1.0, kenney.nl).
-## Files copied under assets/audio/kenney_scifi_sounds/ with the bundled License.txt.
-## No paid / unclear-license audio is used.
+## AudioManager — BGM + SFX with volume buses done simply.
 
-var _players: Dictionary = {}
+var bgm_player: AudioStreamPlayer
+var sfx_players: Array = []
+const SFX_POOL := 6
+
+const SFX := {
+	"click": "res://assets/audio/sfx/click.ogg",
+	"confirm": "res://assets/audio/sfx/confirm.ogg",
+	"perfect": "res://assets/audio/sfx/perfect.ogg",
+	"magnet": "res://assets/audio/sfx/dock_magnet.ogg",
+	"impact": "res://assets/audio/sfx/impact.ogg",
+	"load": "res://assets/audio/kenney_scifi_sounds/doorOpen_000.ogg",
+	"unload": "res://assets/audio/kenney_scifi_sounds/doorClose_000.ogg",
+	"alarm": "res://assets/audio/kenney_scifi_sounds/computerNoise_000.ogg",
+	"engine": "res://assets/audio/kenney_scifi_sounds/engineCircular_000.ogg",
+	"explosion": "res://assets/audio/kenney_scifi_sounds/explosionCrunch_000.ogg",
+}
+
 var _engine_player: AudioStreamPlayer
 
-
 func _ready() -> void:
-	_engine_player = AudioStreamPlayer.new()
-	_engine_player.name = "EngineHum"
-	_engine_player.stream = _load_sound("engineCircular_000.ogg")
-	_engine_player.volume_db = -18.0
-	_engine_player.bus = "Master"
-	add_child(_engine_player)
-	if _engine_player.stream != null:
-		_engine_player.play()
-
-
-func _load_sound(file_name: String) -> AudioStream:
-	var path := "res://assets/audio/kenney_scifi_sounds/" + file_name
-	if ResourceLoader.exists(path):
-		return load(path) as AudioStream
-	return null
-
-
-func play(name: String, file_name: String, volume_db: float = -8.0) -> void:
-	var stream := _load_sound(file_name)
-	if stream == null:
-		return
-	var p: AudioStreamPlayer
-	if _players.has(name):
-		p = _players[name]
-	else:
-		p = AudioStreamPlayer.new()
-		p.name = "SFX_" + name
+	bgm_player = AudioStreamPlayer.new()
+	bgm_player.stream = load("res://assets/audio/bgm/space_ambience.ogg")
+	bgm_player.volume_db = -14.0
+	add_child(bgm_player)
+	for i in SFX_POOL:
+		var p := AudioStreamPlayer.new()
+		p.volume_db = -6.0
 		add_child(p)
-		_players[name] = p
-	p.stream = stream
-	p.volume_db = volume_db
-	p.play()
+		sfx_players.append(p)
+	_engine_player = AudioStreamPlayer.new()
+	_engine_player.stream = load(SFX["engine"])
+	_engine_player.volume_db = -18.0
+	add_child(_engine_player)
 
+func play_bgm() -> void:
+	if bgm_player.stream and not bgm_player.playing:
+		bgm_player.play()
 
-func play_dock() -> void:
-	play("dock", "forceField_000.ogg", -8.0)
+func engine_on(on: bool) -> void:
+	if on and not _engine_player.playing:
+		_engine_player.play()
+	elif not on and _engine_player.playing:
+		_engine_player.stop()
 
+func set_engine_pitch(speed_ratio: float) -> void:
+	_engine_player.pitch_scale = clampf(0.8 + speed_ratio * 0.6, 0.8, 1.6)
 
-func play_load() -> void:
-	play("load", "doorOpen_000.ogg", -8.0)
-
-
-func play_unload() -> void:
-	play("unload", "doorClose_000.ogg", -8.0)
-
-
-func play_alert() -> void:
-	play("alert", "computerNoise_000.ogg", -10.0)
-
-
-func play_damage() -> void:
-	play("damage", "impactMetal_000.ogg", -6.0)
-
-
-func play_emergency() -> void:
-	play("emergency", "explosionCrunch_000.ogg", -10.0)
-
-
-func set_engine_level(level: float) -> void:
-	# level 0..1 — engine hum follows speed.
-	if _engine_player != null and _engine_player.stream != null:
-		_engine_player.volume_db = -22.0 + level * 10.0
-		_engine_player.pitch_scale = 0.9 + level * 0.35
+func play_sfx(name: String) -> void:
+	var path: String = SFX.get(name, "")
+	if path.is_empty():
+		return
+	for p in sfx_players:
+		if not p.playing:
+			p.stream = load(path)
+			p.play()
+			return
