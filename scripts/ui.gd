@@ -181,6 +181,8 @@ func _build_hud() -> void:
 	row.add_child(hud_combo)
 	hud_dock = _label("", 16, MINT)
 	row.add_child(hud_dock)
+	hud_precision = _label("", 16, Color(1.0, 0.85, 0.4), true)
+	row.add_child(hud_precision)
 	# Cargo grid.
 	var cargo_panel := PanelContainer.new()
 	cargo_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -212,6 +214,12 @@ func flash_message(t: String, color: Color) -> void:
 	hud_flash.modulate.a = 1.0
 	tween.tween_interval(1.6)
 	tween.tween_property(hud_flash, "modulate:a", 0.0, 0.6)
+
+var hud_precision: Label
+
+func set_precision(on: bool) -> void:
+	if hud_precision:
+		hud_precision.text = "정밀 모드" if on else ""
 
 func set_dock_distance(d: float) -> void:
 	hud_dock.text = "도킹 %dm" % int(d) if d < 60 else ""

@@ -15,6 +15,7 @@ var model_root: Node3D
 var _visual: Node3D
 var cargo_root: Node3D
 var speed_bonus := 0.0
+var bank: float = 0.0
 
 const SKINS := {
 	"": {"hull": Color(0.75, 0.82, 0.9), "accent": Color(0.1, 0.7, 0.9)},
@@ -129,6 +130,9 @@ func _build_procedural_ship() -> Node3D:
 	root.add_child(hull)
 	return root
 
+func set_turn(turn: float, delta: float) -> void:
+	bank = lerpf(bank, -turn * 0.35, delta * 5.0)
+
 func update_thruster(speed_ratio: float) -> void:
 	thruster.emitting = speed_ratio > 0.05
 	thruster.amount_ratio = clampf(speed_ratio, 0.2, 1.0)
@@ -136,9 +140,9 @@ func update_thruster(speed_ratio: float) -> void:
 func _physics_process(delta: float) -> void:
 	# Gentle hover bob.
 	model_root.position.y = sin(Time.get_ticks_msec() / 400.0) * 0.08
-	# Shake feedback.
+	# Bank + shake feedback.
+	var wobble := 0.0
 	if shake_amount > 0.01:
-		model_root.rotation.z = sin(Time.get_ticks_msec() / 30.0) * 0.03 * shake_amount
+		wobble = sin(Time.get_ticks_msec() / 30.0) * 0.03 * shake_amount
 		shake_amount = lerpf(shake_amount, 0.0, delta * 3.0)
-	else:
-		model_root.rotation.z = lerpf(model_root.rotation.z, 0.0, delta * 5.0)
+	model_root.rotation.z = bank + wobble

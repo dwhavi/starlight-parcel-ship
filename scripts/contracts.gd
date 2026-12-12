@@ -22,7 +22,7 @@ const STATIONS := {
 # id, from, to, cargo kinds, base reward, time limit (s), stars, hint (tutorial)
 const CONTRACTS := [
 	{"id": "t1", "to": "terra", "cargo": [CargoKind.BOX], "reward": 100, "time": 300, "stars": 1,
-		"title": "처음 가는 배달", "hint": "W A S D로 이동, Shift 부스트, Space 제동. 목표 정거장까지 가 보세요."},
+		"title": "처음 가는 배달", "hint": "W 전진 추력, A/D 회전, Shift 부스트, Space 제동. 목표 정거장까지 가 보세요."},
 	{"id": "t2", "to": "terra", "cargo": [CargoKind.BOX], "reward": 120, "time": 300, "stars": 1,
 		"title": "도킹 연습", "hint": "도킹 포트 28m 안에서 0.3배속이 켜집니다. 천천히 중심에 맞춰 보세요."},
 	{"id": "t3", "to": "terra", "cargo": [CargoKind.FRAGILE], "reward": 160, "time": 300, "stars": 2,

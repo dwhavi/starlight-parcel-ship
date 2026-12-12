@@ -9,6 +9,15 @@ const DOCK_RANGE := 28.0
 const DOCK_CAPTURE_DIST := 3.0
 const DOCK_CAPTURE_SPEED := 3.0
 const MAGNET_SPEED := 6.0
+# 관성 비행 모델
+const THRUST := 20.0
+const BOOST_MULT := 1.8
+const MAX_SPEED := 16.0
+const OVERDAMP := 2.5
+const LIN_DAMP := 0.12
+const BRAKE := 26.0
+const TURN_RATE := 2.2
+const PRECISION_MAX := 6.0
 
 var state: int = State.TITLE
 var contract: Dictionary = {}
@@ -18,6 +27,7 @@ var combo: int = 0
 var damaged_count: int = 0
 var shake_meter: float = 0.0
 var slow_mo: bool = false
+var precision_mode: bool = false
 var emergency_cd: float = 0.0
 var dock_contacts: int = 0
 var dock_offset: float = 0.0
@@ -224,44 +234,48 @@ func _physics_process(delta: float) -> void:
 	elapsed += delta
 	time_left -= delta
 	emergency_cd = maxf(0.0, emergency_cd - delta)
-	# Input.
-	var input_dir := Vector3.ZERO
-	if Input.is_action_pressed("move_forward"):
-		input_dir.z -= 1
-	if Input.is_action_pressed("move_back"):
-		input_dir.z += 1
-	if Input.is_action_pressed("move_left"):
-		input_dir.x -= 1
-	if Input.is_action_pressed("move_right"):
-		input_dir.x += 1
-	input_dir = input_dir.normalized()
+	# 기수-추력 분리 조작: A/D 회전, W 전진 추력, S 역추력/감속.
+	var turn_input := Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
+	var thrust_input := Input.get_action_strength("move_forward") - Input.get_action_strength("move_back") * 0.6
 	var boost := Input.is_action_pressed("boost")
 	var brake := Input.is_action_pressed("brake")
-	var max_speed := (ParcelShip.BOOST_SPEED if boost else ParcelShip.BASE_SPEED) + ship.speed_bonus
-	# Camera-relative movement.
-	var basis_yaw := Basis(Vector3.UP, camera_yaw)
-	var accel_vec := basis_yaw * input_dir * ParcelShip.ACCEL
-	ship.velocity += accel_vec * delta
-	if brake:
-		ship.velocity = ship.velocity.move_toward(Vector3.ZERO, ParcelShip.BRAKE_DECEL * delta)
-	if ship.velocity.length() > max_speed:
-		ship.velocity = ship.velocity.normalized() * max_speed
-	ship.position += ship.velocity * delta
-	# Heading follows velocity.
-	if ship.velocity.length() > 0.5:
-		var target_heading := atan2(-ship.velocity.x, -ship.velocity.z)
-		ship.heading = lerp_angle(ship.heading, target_heading, delta * 6.0)
+	var soft_max := (MAX_SPEED + ship.speed_bonus) * (BOOST_MULT if boost else 1.0)
+	if precision_mode:
+		soft_max = PRECISION_MAX + ship.speed_bonus * 0.5
+	ship.heading -= turn_input * TURN_RATE * (0.6 if precision_mode else 1.0) * delta
 	ship.rotation.y = ship.heading
-	ship.update_thruster(ship.velocity.length() / max_speed)
-	audio.engine_on(ship.velocity.length() > 1.0)
-	audio.set_engine_pitch(ship.velocity.length() / max_speed)
-	# Camera chase.
-	var cam_target := ship.position + basis_yaw * Vector3(0, -camera_pitch * cam_dist, cam_dist)
+	ship.set_turn(turn_input, delta)
+	var fwd := Vector3(-sin(ship.heading), 0, -cos(ship.heading))
+	var power := THRUST * (BOOST_MULT if boost else 1.0)
+	if precision_mode:
+		power *= 0.55
+	ship.velocity += fwd * thrust_input * power * delta
+	# 선형 감쇠(관성 글라이드) + 오버스피드 감쇠(부드러운 상한).
+	ship.velocity -= ship.velocity * LIN_DAMP * (2.0 if precision_mode else 1.0) * delta
+	var spd := ship.velocity.length()
+	if spd > soft_max:
+		ship.velocity -= ship.velocity.normalized() * (spd - soft_max) * OVERDAMP * delta
+	if brake:
+		ship.velocity = ship.velocity.move_toward(Vector3.ZERO, BRAKE * delta)
+	ship.position += ship.velocity * delta
+	ship.update_thruster(clampf(thrust_input, 0.0, 1.0) * (1.4 if boost else 1.0))
+	audio.engine_on(thrust_input > 0.05 or ship.velocity.length() > 2.0)
+	audio.set_engine_pitch(clampf(ship.velocity.length() / MAX_SPEED, 0.0, 1.2))
+	# 카메라: 속도 연동 FOV/거리, 정밀 모드 줌인.
+	var basis_yaw := Basis(Vector3.UP, camera_yaw)
+	var speed_ratio := clampf(ship.velocity.length() / (MAX_SPEED * BOOST_MULT), 0.0, 1.0)
+	var target_fov := lerpf(62.0, 70.0, speed_ratio)
+	var target_dist := cam_dist + speed_ratio * 4.0
+	if precision_mode:
+		target_fov = 58.0
+		target_dist = 12.0
+	camera.fov = lerpf(camera.fov, target_fov, delta * 3.0)
+	var cam_target := ship.position + basis_yaw * Vector3(0, -camera_pitch * target_dist, target_dist)
 	camera.position = camera.position.lerp(cam_target, delta * 4.0)
 	camera.look_at(ship.position + Vector3(0, 1, 0), Vector3.UP)
-	# Shake from high lateral acceleration / collisions.
-	var stress := accel_vec.length() / ParcelShip.ACCEL
-	if ship.velocity.length() > ParcelShip.BASE_SPEED * 0.9 and boost:
+	# Shake from hard maneuvering / collisions.
+	var stress := clampf(thrust_input, 0.0, 1.0) * (0.7 if boost else 0.4)
+	if ship.velocity.length() > MAX_SPEED * 0.9 and boost:
 		stress += 0.25
 	if stress > 0.85:
 		shake_meter += delta * (stress - 0.8) * 2.0
@@ -295,6 +309,10 @@ func _physics_process(delta: float) -> void:
 		var dist: float = ship.position.distance_to(dock_pos)
 		ui.set_dock_distance(dist)
 		var dock_range := DOCK_RANGE + 8.0 * SaveGame.upgrade_level("dock")
+		var pm := dist < dock_range
+		if pm != precision_mode:
+			precision_mode = pm
+			ui.set_precision(pm)
 		if dist < dock_range and not slow_mo:
 			slow_mo = true
 			Engine.time_scale = 0.3
